@@ -961,7 +961,128 @@ class ExampleUnitTest {
             GitHubUpdater.appendCacheBuster(signedUrl, timestampMs = 99999L)
         )
     }
+
+    @Test
+    fun testV356_OutageSources_ParsesRemoteCitySourcesJsonFormats() {
+        // 1. Flat map {"Місто": "https://..."}
+        val flatMapJson = """
+        {
+          "Київ": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/kyiv.json",
+          "Суми": "https://example.com/sumy.json"
+        }
+        """.trimIndent()
+        val flatParsed = OutageSources.parseCitySourcesJson(flatMapJson)
+        assertEquals(2, flatParsed.size)
+        assertEquals("Київ", flatParsed[0].name)
+        assertEquals("ДТЕК Київські електромережі", flatParsed[0].oblenergo)
+        assertEquals("Суми", flatParsed[1].name)
+        assertEquals("Сумиобленерго", flatParsed[1].oblenergo)
+        assertEquals("https://example.com/sumy.json", flatParsed[1].jsonUrl)
+
+        // 2. Array of objects [{"name", "oblenergo", "url"}]
+        val arrayJson = """
+        [
+          {
+            "name": "Миколаїв",
+            "oblenergo": "Миколаївобленерго",
+            "url": "https://example.com/mykolaiv.json"
+          }
+        ]
+        """.trimIndent()
+        val arrayParsed = OutageSources.parseCitySourcesJson(arrayJson)
+        assertEquals(1, arrayParsed.size)
+        assertEquals("Миколаїв", arrayParsed[0].name)
+        assertEquals("Миколаївобленерго", arrayParsed[0].oblenergo)
+        assertEquals("https://example.com/mykolaiv.json", arrayParsed[0].jsonUrl)
+
+        // 3. Wrapper object {"CITY_SOURCES": {...}, "OBLENERGO_NAMES": {...}}
+        val wrappedJson = """
+        {
+          "CITY_SOURCES": {
+            "Чернівці": "https://example.com/chernivtsi.json"
+          },
+          "OBLENERGO_NAMES": {
+            "Чернівці": "АТ Чернівціобленерго"
+          }
+        }
+        """.trimIndent()
+        val wrappedParsed = OutageSources.parseCitySourcesJson(wrappedJson)
+        assertEquals(1, wrappedParsed.size)
+        assertEquals("Чернівці", wrappedParsed[0].name)
+        assertEquals("АТ Чернівціобленерго", wrappedParsed[0].oblenergo)
+
+        // 4. BOM + comments + trailing commas + github blob URL normalization
+        val messyJson = "\uFEFF" + """
+        // User-edited CITY_SOURCES.json
+        {
+          "Київ": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/kyiv.json",
+          "Луцьк": "https://github.com/yaroslav2901/OE_OUTAGE_DATA/blob/main/data/Volynoblenergo.json",
+        }
+        """.trimIndent()
+        val messyParsed = OutageSources.parseCitySourcesJson(messyJson)
+        assertEquals(2, messyParsed.size)
+        assertEquals("Луцьк", messyParsed[1].name)
+        assertEquals(
+            "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Volynoblenergo.json",
+            messyParsed[1].jsonUrl
+        )
+
+        // 5. Invalid / empty input safely returns emptyList
+        assertTrue(OutageSources.parseCitySourcesJson("").isEmpty())
+        assertTrue(OutageSources.parseCitySourcesJson("not json").isEmpty())
+    }
+
+    @Test
+    fun testV356_OutageSources_ParsesExactUserBracelessCitySourcesFile() {
+        val exactUserFile = """
+"Вінниця": "https://raw.githubusercontent.com/oldevnet/eos_ua/refs/heads/main/data/Vinnytsiaoblenerho.json",
+"Дніпро": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/dnipro.json",
+"Житомир": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Zhytomyroblenergo.json",
+"Запоріжжя": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Zaporizhzhiaoblenergo.json",
+"Івано-Франківськ": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Prykarpattiaoblenerho.json",
+"Київ": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/kyiv.json",
+"Кропивницький": "https://raw.githubusercontent.com/oldevnet/eos_ua/refs/heads/main/data/Kirovohradoblenerho.json",
+"Луцьк": "https://raw.githubusercontent.com/oldevnet/eos_ua/refs/heads/main/data/Volynoblenerho.json",
+"Львів": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Lvivoblenerho.json",
+"Миколаїв": "https://raw.githubusercontent.com/oldevnet/eos_ua/refs/heads/main/data/Mykolaivoblenerho.json",
+"Одеса": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/odesa.json",
+"Полтава": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Poltavaoblenergo.json",
+"Рівне": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Rivneoblenergo.json",
+"Суми": "https://raw.githubusercontent.com/oldevnet/eos_ua/refs/heads/main/data/Sumyoblenerho.json",
+"Тернопіль": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Ternopiloblenerho.json",
+"Ужгород": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Zakarpattiaoblenerho.json",
+"Харків": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Kharkivoblenerho.json",
+"Хмельницький": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Khmelnytskoblenerho.json",
+"Черкаси": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Cherkasyoblenergo.json",
+"Чернівці": "https://raw.githubusercontent.com/oldevnet/eos_ua/refs/heads/main/data/Chernivtsioblenerho.json",
+"Чернігів": "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Chernihivoblenergo.json"
+
+
+
+
+        """.trimIndent()
+
+        val parsed = OutageSources.parseCitySourcesJson(exactUserFile)
+        assertEquals(21, parsed.size)
+        assertEquals("Вінниця", parsed.first().name)
+        assertEquals("https://raw.githubusercontent.com/oldevnet/eos_ua/refs/heads/main/data/Vinnytsiaoblenerho.json", parsed.first().jsonUrl)
+
+        val lutsk = parsed.find { it.name == "Луцьк" }
+        assertNotNull(lutsk)
+        assertEquals("Волиньобленерго", lutsk!!.oblenergo)
+
+        val kropyvnytskyi = parsed.find { it.name == "Кропивницький" }
+        assertNotNull(kropyvnytskyi)
+        assertEquals("Кіровоградобленерго", kropyvnytskyi!!.oblenergo)
+
+        val sumy = parsed.find { it.name == "Суми" }
+        assertNotNull(sumy)
+        assertEquals("Сумиобленерго", sumy!!.oblenergo)
+    }
 }
+
+
+
 
 
 

@@ -13,6 +13,7 @@ import com.example.data.model.OutageStatus
 import com.example.data.model.PowerEvent
 import com.example.data.model.ScheduleParseResult
 import com.example.data.model.SelectedScheduleSlot
+import com.example.data.remote.CitySource
 import com.example.data.remote.OutageSources
 import com.example.data.remote.ScheduleParser
 import com.example.data.remote.TelegramClient
@@ -64,6 +65,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isTelegramEnabled: StateFlow<Boolean> = _isTelegramEnabled.asStateFlow()
 
     // Outage Schedule (supports up to 5 independent city+queue cards)
+    val cities: StateFlow<List<CitySource>> = OutageSources.citiesFlow
+
     private val _selectedCity = MutableStateFlow(preferences.selectedCity)
     val selectedCity: StateFlow<String> = _selectedCity.asStateFlow()
 
@@ -150,6 +153,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 updateBatteryAndDuration()
             }
         }
+
+        // Restore cached remote city sources immediately before first schedule load
+        OutageSources.initFromCache(preferences)
 
         // Load schedules on startup
         refreshSchedule()
@@ -349,6 +355,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshCitySources() {
+        viewModelScope.launch(Dispatchers.IO) {
+            OutageSources.refreshFromGitHub(preferences, bypassCache = true)
+        }
+    }
+
     fun refreshSchedule(userInitiated: Boolean = false) {
         val currentRequestId = refreshRequestId.incrementAndGet()
         refreshJob?.cancel()
@@ -360,6 +372,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             try {
+                val citySourcesResult = OutageSources.refreshFromGitHubWithResult(preferences, bypassCache = true)
+                val refreshedCities = citySourcesResult.cities
+                if (refreshedCities.isNotEmpty() && OutageSources.getCitySource(_selectedCity.value) == null) {
+                    val fallbackCity = refreshedCities.first().name
+                    _selectedCity.value = fallbackCity
+                    preferences.selectedCity = fallbackCity
+                }
+
                 val slots = _selectedSlots.value
                 val citiesToFetch = (listOf(_selectedCity.value) + slots.map { it.city }).distinct()
 
@@ -377,13 +397,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val failedCities = results.filter { it.second == null }.map { it.first }
                     val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                    if (failedCities.isEmpty()) {
-                        showTransientRefreshFeedback("✅ Графіки оновлено з GitHub о $timeStr")
-                    } else {
-                        showTransientRefreshFeedback(
-                            "⚠️ Не вдалося оновити з GitHub (${failedCities.joinToString(", ")})"
-                        )
+                    val feedback = when {
+                        !citySourcesResult.updatedFromRemote -> {
+                            "⚠️ Не вдалося оновити CITY_SOURCES.json (${citySourcesResult.errorMessage ?: "помилка"})"
+                        }
+                        failedCities.isEmpty() -> {
+                            "✅ Міста (${refreshedCities.size}) та графіки оновлено з GitHub о $timeStr"
+                        }
+                        else -> {
+                            "⚠️ Міста оновлено (${refreshedCities.size}), але не завантажено: ${failedCities.joinToString(", ")}"
+                        }
                     }
+                    showTransientRefreshFeedback(feedback)
                 }
             } finally {
                 if (refreshRequestId.get() == currentRequestId) {

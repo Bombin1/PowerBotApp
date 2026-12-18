@@ -69,7 +69,7 @@ import com.example.data.model.CitySchedule
 import com.example.data.model.OutageInterval
 import com.example.data.model.OutageStatus
 import com.example.data.model.SelectedScheduleSlot
-import com.example.data.remote.OutageSources
+import com.example.data.remote.CitySource
 import com.example.ui.MainViewModel
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.LightAmberMaybe
@@ -88,6 +88,7 @@ fun ScheduleScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
+    val cities by viewModel.cities.collectAsState()
     val selectedCity by viewModel.selectedCity.collectAsState()
     val selectedSlots by viewModel.selectedSlots.collectAsState()
     val availableQueues by viewModel.availableQueues.collectAsState()
@@ -188,7 +189,10 @@ fun ScheduleScreen(
                         OutlinedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { cityDropdownExpanded = true }
+                                .clickable {
+                                    viewModel.refreshCitySources()
+                                    cityDropdownExpanded = true
+                                }
                                 .testTag("city_dropdown_trigger"),
                             shape = RoundedCornerShape(12.dp)
                         ) {
@@ -213,7 +217,7 @@ fun ScheduleScreen(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 17.sp
                                         )
-                                        val obl = OutageSources.getCitySource(selectedCity)?.oblenergo ?: ""
+                                        val obl = cities.find { it.name.equals(selectedCity, ignoreCase = true) }?.oblenergo ?: ""
                                         Text(
                                             text = obl,
                                             fontSize = 11.sp,
@@ -235,7 +239,7 @@ fun ScheduleScreen(
                             onDismissRequest = { cityDropdownExpanded = false },
                             modifier = Modifier.fillMaxWidth(0.85f)
                         ) {
-                            OutageSources.CITIES.forEach { citySource ->
+                            cities.forEach { citySource ->
                                 DropdownMenuItem(
                                     text = {
                                         Column {
@@ -515,8 +519,12 @@ fun ScheduleScreen(
 
     // Edit Dialog triggered by long-press -> "Редагувати"
     editingSlot?.let { slotToEdit ->
+        LaunchedEffect(slotToEdit) {
+            viewModel.refreshCitySources()
+        }
         EditScheduleSlotDialog(
             initialSlot = slotToEdit,
+            cities = cities,
             cityQueuesCache = cityQueuesCache,
             isLoadingCityQueues = isLoadingCityQueues,
             onRequestCityQueues = { city -> viewModel.loadQueuesForCity(city) },
@@ -745,6 +753,7 @@ private fun DailyScheduleTimelineCard(
 @Composable
 private fun EditScheduleSlotDialog(
     initialSlot: SelectedScheduleSlot,
+    cities: List<CitySource>,
     cityQueuesCache: Map<String, List<String>>,
     isLoadingCityQueues: Boolean,
     onRequestCityQueues: (String) -> Unit,
@@ -807,7 +816,7 @@ private fun EditScheduleSlotDialog(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp
                                 )
-                                val obl = OutageSources.getCitySource(chosenCity)?.oblenergo ?: ""
+                                val obl = cities.find { it.name.equals(chosenCity, ignoreCase = true) }?.oblenergo ?: ""
                                 Text(
                                     text = obl,
                                     fontSize = 11.sp,
@@ -825,7 +834,7 @@ private fun EditScheduleSlotDialog(
                         expanded = cityMenuExpanded,
                         onDismissRequest = { cityMenuExpanded = false }
                     ) {
-                        OutageSources.CITIES.forEach { citySource ->
+                        cities.forEach { citySource ->
                             DropdownMenuItem(
                                 text = {
                                     Column {

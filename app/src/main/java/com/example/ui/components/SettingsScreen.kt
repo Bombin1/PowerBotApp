@@ -454,7 +454,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Версія ${BuildConfig.VERSION_NAME} (Повноцінний Android клієнт на заміну скрипта в Termux)",
+                        text = "Версія ${BuildConfig.VERSION_NAME}",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -681,14 +681,6 @@ fun SettingsScreen(
 
                         UpdateState.Idle, UpdateState.Checking -> Unit
                     }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "🤝 Особлива подяка автору @yaroslav2901 за надійні парсери графіків відключень OE_OUTAGE_DATA та Baskerville42 (outage-data-ua).",
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
 
                     Spacer(modifier = Modifier.height(14.dp))
 

@@ -66,6 +66,7 @@ class PowerMonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         preferences = AppPreferences(this)
+        OutageSources.initFromCache(preferences)
         database = AppDatabase.getDatabase(this)
 
         NotificationHelper.createNotificationChannels(this)
@@ -365,7 +366,7 @@ class PowerMonitorService : Service() {
                     preferences.scheduleNotificationsEnabled = true
                     serviceScope.launch { checkSchedulesAndNotify() }
                     val markup = org.json.JSONArray()
-                    val cities = OutageSources.CITIES.map { it.name }
+                    val cities = OutageSources.refreshFromGitHub(preferences, bypassCache = true).map { it.name }
                     for (i in cities.indices step 2) {
                         val row = org.json.JSONArray()
                         row.put(org.json.JSONObject().apply { put("text", cities[i]); put("callback_data", "city_${cities[i]}") })
@@ -395,7 +396,10 @@ class PowerMonitorService : Service() {
                 callData.startsWith("city_") -> {
                     val city = callData.removePrefix("city_")
                     preferences.selectedCity = city
-                    val source = OutageSources.getCitySource(city)
+                    val source = OutageSources.getCitySource(city) ?: run {
+                        OutageSources.refreshFromGitHub(preferences, bypassCache = true)
+                        OutageSources.getCitySource(city)
+                    }
                     val queues = if (source != null) {
                         val json = ScheduleParser.fetchJson(source.jsonUrl)
                         if (json != null) {
@@ -561,6 +565,8 @@ class PowerMonitorService : Service() {
             normalizedText.contains("Графік", ignoreCase = true) || isCommand(normalizedText, "graph") || isCommand(normalizedText, "schedule") -> {
                 serviceScope.launch { TelegramClient.deleteMessage(botToken, update.chatId, update.messageId) }
 
+                OutageSources.refreshFromGitHub(preferences, bypassCache = true)
+
                 val slots = preferences.selectedScheduleSlots.ifEmpty {
                     listOf(SelectedScheduleSlot(preferences.selectedCity, preferences.selectedQueue))
                 }
@@ -716,6 +722,8 @@ class PowerMonitorService : Service() {
     private suspend fun checkSchedulesAndNotify() {
         scheduleCheckMutex.withLock {
             if (!preferences.scheduleNotificationsEnabled) return@withLock
+
+            OutageSources.refreshFromGitHub(preferences, bypassCache = true)
 
             val slots = preferences.selectedScheduleSlots.ifEmpty {
                 listOf(SelectedScheduleSlot(preferences.selectedCity, preferences.selectedQueue))

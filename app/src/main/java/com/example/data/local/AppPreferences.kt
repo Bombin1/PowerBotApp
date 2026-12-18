@@ -228,6 +228,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getString("cached_schedule_json", "") ?: ""
         set(value) = prefs.edit().putString("cached_schedule_json", value).apply()
 
+    var cachedCitySourcesJson: String
+        get() = prefs.getString("cached_city_sources_json", "") ?: ""
+        set(value) = prefs.edit().putString("cached_city_sources_json", value).apply()
+
     var telegramBotCommandsEnabled: Boolean
         get() = prefs.getBoolean("telegram_bot_commands_enabled", true)
         set(value) = prefs.edit().putBoolean("telegram_bot_commands_enabled", value).apply()

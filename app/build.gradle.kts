@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.powerbot.ukrlgt"
     minSdk = 21
     targetSdk = 36
-    versionCode = 355
-    versionName = "3.5.5"
+    versionCode = 356
+    versionName = "3.5.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
